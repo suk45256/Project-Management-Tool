@@ -1,0 +1,215 @@
+﻿<?php
+$conn = new mysqli("localhost", "root", "", "project_management");
+if ($conn->connect_error) die("Connection failed");
+
+
+session_start();
+
+
+/* ---------------- REGISTER ---------------- */
+if(isset($_POST['register'])){
+    $name = $_POST['name'];
+    $email = $_POST['email'];
+    $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
+
+
+    $conn->query("INSERT INTO users (name,email,password) 
+                  VALUES ('$name','$email','$password')");
+}
+
+
+/* ---------------- LOGIN ---------------- */
+if(isset($_POST['login'])){
+    $email = $_POST['email'];
+    $password = $_POST['password'];
+
+
+    $result = $conn->query("SELECT * FROM users WHERE email='$email'");
+    if($result->num_rows > 0){
+        $user = $result->fetch_assoc();
+        if(password_verify($password,$user['password'])){
+            $_SESSION['user'] = $user;
+        }
+    }
+}
+
+
+/* ---------------- LOGOUT ---------------- */
+if(isset($_GET['logout'])){
+    session_destroy();
+    header("Location: index.php");
+}
+
+
+/* ---------------- CREATE PROJECT ---------------- */
+if(isset($_POST['create_project'])){
+    $project = $_POST['project_name'];
+    $uid = $_SESSION['user']['id'];
+    $conn->query("INSERT INTO projects (project_name,created_by) 
+                  VALUES ('$project','$uid')");
+}
+
+
+/* ---------------- CREATE TASK ---------------- */
+if(isset($_POST['create_task'])){
+    $title = $_POST['title'];
+    $desc = $_POST['description'];
+    $project_id = $_POST['project_id'];
+    $uid = $_SESSION['user']['id'];
+
+
+    $conn->query("INSERT INTO tasks 
+        (project_id,title,description,assigned_to) 
+        VALUES ('$project_id','$title','$desc','$uid')");
+}
+
+
+/* ---------------- ADD COMMENT ---------------- */
+if(isset($_POST['add_comment'])){
+    $task_id = $_POST['task_id'];
+    $comment = $_POST['comment'];
+    $uid = $_SESSION['user']['id'];
+
+
+    $conn->query("INSERT INTO comments 
+        (task_id,user_id,comment_text) 
+        VALUES ('$task_id','$uid','$comment')");
+}
+?>
+
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>Project Management Tool</title>
+<style>
+body {font-family: Arial; background:#f4f4f4; padding:20px;}
+.container {max-width:900px; margin:auto; background:white; padding:20px; border-radius:10px;}
+input, textarea {width:100%; padding:8px; margin:5px 0;}
+button {padding:8px 15px; background:#007bff; color:white; border:none; cursor:pointer;}
+.project, .task {border:1px solid #ddd; padding:10px; margin:10px 0;}
+.comment {background:#eee; padding:5px; margin:5px 0;}
+.logout {float:right;}
+</style>
+</head>
+<body>
+
+
+<div class="container">
+
+
+<?php if(!isset($_SESSION['user'])): ?>
+
+
+<h2>Register</h2>
+<form method="POST">
+<input type="text" name="name" placeholder="Name" required>
+<input type="email" name="email" placeholder="Email" required>
+<input type="password" name="password" placeholder="Password" required>
+<button name="register">Register</button>
+</form>
+
+
+<h2>Login</h2>
+<form method="POST">
+<input type="email" name="email" placeholder="Email" required>
+<input type="password" name="password" placeholder="Password" required>
+<button name="login">Login</button>
+</form>
+
+
+<?php else: ?>
+
+
+<h2>Welcome <?php echo $_SESSION['user']['name']; ?> 
+<a class="logout" href="?logout=true">Logout</a></h2>
+
+
+<h3>Create Project</h3>
+<form method="POST">
+<input type="text" name="project_name" placeholder="Project Name" required>
+<button name="create_project">Create</button>
+</form>
+
+
+<hr>
+
+
+<?php
+$projects = $conn->query("SELECT * FROM projects");
+while($p = $projects->fetch_assoc()):
+?>
+
+
+<div class="project">
+<h3><?php echo $p['project_name']; ?></h3>
+
+
+<h4>Add Task</h4>
+<form method="POST">
+<input type="hidden" name="project_id" value="<?php echo $p['id']; ?>">
+<input type="text" name="title" placeholder="Task Title" required>
+<textarea name="description" placeholder="Task Description"></textarea>
+<button name="create_task">Add Task</button>
+</form>
+
+
+<?php
+$tasks = $conn->query("SELECT * FROM tasks WHERE project_id=".$p['id']);
+while($t = $tasks->fetch_assoc()):
+?>
+
+
+<div class="task">
+<b><?php echo $t['title']; ?></b><br>
+<?php echo $t['description']; ?>
+
+
+<h5>Comments:</h5>
+
+
+<?php
+$comments = $conn->query("SELECT comments.*, users.name 
+FROM comments 
+JOIN users ON comments.user_id = users.id 
+WHERE task_id=".$t['id']);
+
+
+while($c = $comments->fetch_assoc()):
+?>
+
+
+<div class="comment">
+<b><?php echo $c['name']; ?>:</b>
+<?php echo $c['comment_text']; ?>
+</div>
+
+
+<?php endwhile; ?>
+
+
+<form method="POST">
+<input type="hidden" name="task_id" value="<?php echo $t['id']; ?>">
+<input type="text" name="comment" placeholder="Add Comment" required>
+<button name="add_comment">Post</button>
+</form>
+
+
+</div>
+
+
+<?php endwhile; ?>
+
+
+</div>
+
+
+<?php endwhile; ?>
+
+
+<?php endif; ?>
+
+
+</div>
+</body>
+</html>
